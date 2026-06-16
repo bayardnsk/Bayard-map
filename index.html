@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Карта объектов БАЯРД НСК</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin:0; width:100%; height:100%; font-family: Arial, sans-serif; background:#070707; color:#fff; overflow:hidden; }
+    button, input, select { font-family: inherit; }
+
+    .login {
+      position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+      background: radial-gradient(circle at top, #222 0%, #080808 55%, #000 100%);
+      z-index:9999; padding:22px;
+    }
+    .login-box {
+      width:100%; max-width:390px; background:rgba(14,14,14,.96);
+      border:1px solid rgba(212,175,55,.35); border-radius:22px; padding:30px;
+      box-shadow:0 25px 80px rgba(0,0,0,.75); text-align:center;
+    }
+    .brand { font-size:28px; font-weight:800; letter-spacing:1.5px; color:#d4af37; margin-bottom:6px; }
+    .subtitle { color:#b8b8b8; margin:0 0 22px; }
+    .login-box input {
+      width:100%; padding:16px; border-radius:12px; border:1px solid #333;
+      background:#030303; color:#fff; font-size:20px; text-align:center; outline:none;
+    }
+    .gold-btn {
+      width:100%; margin-top:14px; padding:14px 16px; border:0; border-radius:12px;
+      background:linear-gradient(135deg,#d4af37,#f0d479); color:#080808; font-weight:800; cursor:pointer;
+    }
+    .error { color:#ff6969; margin-top:12px; display:none; }
+
+    .app { display:none; width:100vw; height:100vh; position:relative; }
+    .map { position:absolute; inset:0; }
+    .map iframe { width:100%; height:100%; border:0; display:block; }
+
+    .panel {
+      position:absolute; left:14px; top:14px; bottom:14px; width:380px; max-width:calc(100vw - 28px);
+      background:rgba(8,8,8,.94); border:1px solid rgba(212,175,55,.28); border-radius:18px;
+      z-index:20; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 18px 55px rgba(0,0,0,.55);
+    }
+    .panel-head { padding:16px; border-bottom:1px solid #252525; }
+    .panel-title { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; }
+    .panel-title h1 { font-size:18px; margin:0; color:#d4af37; }
+    .badge { background:#1c1c1c; color:#ddd; border:1px solid #333; border-radius:999px; padding:6px 10px; font-size:12px; white-space:nowrap; }
+    .controls { display:grid; gap:9px; }
+    .controls input, .controls select {
+      width:100%; background:#020202; color:#fff; border:1px solid #333; border-radius:11px; padding:12px;
+      outline:none;
+    }
+    .actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
+    .actions.single { grid-template-columns:1fr; }
+    .actions button, .small-btn {
+      padding:11px; border:1px solid #333; background:#171717; color:#fff; border-radius:10px; cursor:pointer;
+    }
+    .actions button.primary { background:#d4af37; color:#080808; border-color:#d4af37; font-weight:800; }
+    .route-box { padding:12px 16px; border-bottom:1px solid #252525; display:grid; gap:8px; }
+    .hint { color:#aaa; font-size:12px; line-height:1.35; }
+    .list { overflow:auto; padding:4px 8px 10px; }
+    .object {
+      padding:9px 10px; margin:6px 0; border:1px solid #252525; background:rgba(18,18,18,.94); border-radius:12px;
+    }
+    .object-top { display:flex; gap:8px; align-items:flex-start; }
+    .object input[type="checkbox"] { margin-top:2px; transform:scale(1.05); flex:0 0 auto; }
+    .object-info { min-width:0; width:100%; }
+    .object strong { display:block; font-size:13.5px; line-height:1.22; white-space:normal; margin:0; }
+    .object .addr { margin-top:4px; color:#d7d7d7; font-size:12.5px; line-height:1.25; white-space:normal; }
+    .meta { margin-top:5px; color:#a8a8a8; font-size:11.5px; line-height:1.25; white-space:normal; }
+    .object-actions { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px; }
+    .object-actions button { padding:8px; border-radius:8px; border:1px solid #333; background:#0c0c0c; color:#fff; cursor:pointer; font-size:12.5px; }
+    .object-actions button.gold { background:#d4af37; color:#000; border-color:#d4af37; font-weight:700; }
+
+    .mobile-toggle {
+      display:none; position:absolute; right:14px; top:14px; z-index:25; border:0; border-radius:12px;
+      padding:12px 14px; background:#d4af37; color:#000; font-weight:800;
+    }
+
+    @media (max-width: 760px) {
+      .panel { left:8px; right:8px; top:70px; bottom:8px; width:auto; display:none; }
+      .panel.open { display:flex; }
+      .mobile-toggle { display:block; }
+    }
+  </style>
+</head>
+<body>
+  <div class="login" id="login">
+    <div class="login-box">
+      <div class="brand">БАЯРД НСК</div>
+      <p class="subtitle">Закрытая карта объектов</p>
+      <input id="password" type="password" inputmode="numeric" placeholder="Введите пароль" autocomplete="current-password" />
+      <button class="gold-btn" onclick="login()">Войти</button>
+      <div class="error" id="error">Неверный пароль</div>
+    </div>
+  </div>
+
+  <div class="app" id="app">
+    <button class="mobile-toggle" onclick="togglePanel()">Объекты</button>
+    <aside class="panel open" id="panel">
+      <div class="panel-head">
+        <div class="panel-title">
+          <h1>Объекты БАЯРД НСК</h1>
+          <span class="badge" id="countBadge">0 объектов</span>
+        </div>
+        <div class="controls">
+          <input id="search" placeholder="Поиск по названию, адресу, телефону..." oninput="renderObjects()" />
+          <select id="filter" onchange="renderObjects()">
+            <option value="all">Все категории</option>
+            <option value="parking">Парковки</option>
+            <option value="warehouse">Склады</option>
+            <option value="construction">Стройплощадки</option>
+            <option value="residential">Жилые дома / УК</option>
+            <option value="retail">ТЦ / торговые объекты</option>
+            <option value="business">Бизнес / офисы</option>
+            <option value="other">Другое</option>
+          </select>
+        </div>
+        <div class="actions single">
+          <button onclick="resetFilters()">Сбросить поиск и фильтр</button>
+        </div>
+      </div>
+
+      <div class="route-box">
+        <button class="gold-btn" onclick="buildSelectedRoute()">Маршрут по выбранным</button>
+        <button class="small-btn" onclick="clearSelected()">Снять выбор</button>
+        <div class="hint">Отметьте несколько объектов галочками и нажмите «Маршрут по выбранным». Яндекс.Карты откроют маршрут по адресам.</div>
+      </div>
+
+      <div class="list" id="objectsList"></div>
+    </aside>
+
+    <main class="map">
+      <iframe id="mapFrame"
+        src="https://yandex.ru/map-widget/v1/?um=constructor%3Ae30d189b49d1c029875f104fffed764ba1ee920dfed505db4b6cd6e2591bab07&source=constructor"
+        allowfullscreen>
+      </iframe>
+    </main>
+  </div>
+
+<script>
+const PASSWORD = "787898";
+const constructorMapUrl = "https://yandex.ru/maps/?um=constructor%3Ae30d189b49d1c029875f104fffed764ba1ee920dfed505db4b6cd6e2591bab07&source=constructorLink";
+const constructorWidgetUrl = "https://yandex.ru/map-widget/v1/?um=constructor%3Ae30d189b49d1c029875f104fffed764ba1ee920dfed505db4b6cd6e2591bab07&source=constructor";
+
+const objects = [
+  {
+    "id": 1,
+    "name": "УК КЖЭК ГОРСКИЙ\n (ПАРКОВКА)",
+    "address": "м-н Горский, д.69/1",
+    "fullAddress": "Новосибирск, м-н Горский, д.69/1",
+    "phone": "8-968-173-71-32",
+    "company": "ООО ЧОО Баярд НСК",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "1",
+    "type": "parking"
+  },
+  {
+    "id": 2,
+    "name": "УК КЖЭК ГОРСКИЙ\n (ПАРКОВКА)",
+    "address": "М-н Горский, д. 74",
+    "fullAddress": "Новосибирск, М-н Горский, д. 74",
+    "phone": "8-962-831-83-79",
+    "company": "ООО ЧОО Баярд НСК",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "1",
+    "type": "parking"
+  },
+  {
+    "id": 3,
+    "name": "УК КЖЭК ГОРСКИЙ\n (ПАРКОВКА)",
+    "address": "м-н Горский, д. 64",
+    "fullAddress": "Новосибирск, м-н Горский, д. 64",
+    "phone": "8-962-831-83-67",
+    "company": "ООО ЧОО Баярд НСК",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "1",
+    "type": "parking"
+  },
+  {
+    "id": 4,
+    "name": "УК КЖЭК ГОРСКИЙ\n (ПАРК)",
+    "address": "м-н Горский, 64",
+    "fullAddress": "Новосибирск, м-н Горский, 64",
+    "phone": "8-962-831-84-42",
+    "company": "ООО ЧОО Баярд НСК",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "1",
+    "type": "residential"
+  },
+  {
+    "id": 5,
+    "name": "УК КЖЭК ГОРСКИЙ\n (ПАРКОВКА)",
+    "address": "ул. Березовая, д. 13",
+    "fullAddress": "Новосибирск, ул. Березовая, д. 13",
+    "phone": "8-968-173-71-04",
+    "company": "ООО ЧОО Баярд НСК",
+    "chief": "СТ. Поста Морозов Алексей Николаевич\n8-953-765-83-73",
+    "posts": "1",
+    "type": "parking"
+  },
+  {
+    "id": 6,
+    "name": "ООО \"СЛ СИСТЕМ\"\n (СТРОИТЕЛЬНАЯ ПЛОЩАДКА)",
+    "address": "ул. Электровозная, д. 3",
+    "fullAddress": "Новосибирск, ул. Электровозная, д. 3",
+    "phone": "8-968-173-71-30",
+    "company": "ООО ЧОО Баярд НСК",
+    "chief": "СТ. Поста Морозов Алексей Николаевич\n8-953-765-83-73",
+    "posts": "1",
+    "type": "construction"
+  },
+  {
+    "id": 7,
+    "name": "ООО Фирма \"АНТ\" (СКЛАДЫ)",
+    "address": "ул. Дегтярева, д. 23",
+    "fullAddress": "Новосибирск, ул. Дегтярева, д. 23",
+    "phone": "8-923-247-26-27",
+    "company": "ООО ЧОО Баярд НСК",
+    "chief": "Пустовалов Максим Борисович\n8-913-892-55-15",
+    "posts": "1",
+    "type": "warehouse"
+  },
+  {
+    "id": 8,
+    "name": "ООО \"ИНВЕСТРЕНТСТРОЙ\"\n (СКЛАД ОТКРЫТОГО ТИПА)",
+    "address": "ул. Переездная, д 1 к.5",
+    "fullAddress": "Новосибирск, ул. Переездная, д 1 к.5",
+    "phone": "8-923-104-28-65",
+    "company": "ООО ЧОО Баярд НСК",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "1",
+    "type": "warehouse"
+  },
+  {
+    "id": 9,
+    "name": "ООО УК \"ТЕХНОКОМ\" (Деловой центр)",
+    "address": "ул. Фрунзе, д. 88",
+    "fullAddress": "Новосибирск, ул. Фрунзе, д. 88",
+    "phone": "8-960-786-80-62",
+    "company": "ООО ЧОО Баярд НСК",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "1",
+    "type": "residential"
+  },
+  {
+    "id": 10,
+    "name": "ООО УК \"ТЕХНОКОМ\" (Деловой центр)",
+    "address": "ул. Фрунзе, д. 86",
+    "fullAddress": "Новосибирск, ул. Фрунзе, д. 86",
+    "phone": "8-960-786-80-62",
+    "company": "ООО ЧОО Баярд НСК",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "2",
+    "type": "residential"
+  },
+  {
+    "id": 11,
+    "name": "ООО \"Деловые Линии\"",
+    "address": "Толмачевский сельсовет, \nНовосибирский район 3307км 16 к2",
+    "fullAddress": "Толмачевский сельсовет, \nНовосибирский район 3307км 16 к2",
+    "phone": "8-913-904-34-67",
+    "company": "ООО ЧОО Баярд НСК",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "1",
+    "type": "other"
+  },
+  {
+    "id": 12,
+    "name": "ООО \"ИНВЕСТРЕНТСТРОЙ\" \n(СКЛАД ОТКРЫТОГО ТИПА)",
+    "address": "Новосибирский район \nкубовинский сельсовет\nкадастрровый номер \n54:19:093502:192",
+    "fullAddress": "Новосибирский район \nкубовинский сельсовет\nкадастрровый номер \n54:19:093502:192",
+    "phone": "8-923-103-08-56",
+    "company": "ООО ЧОО Баярд НСК",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "1",
+    "type": "warehouse"
+  },
+  {
+    "id": 13,
+    "name": "ФКУ \"Федеральное управление\nавтомобильных дорог \"СИБИРЬ\"\nФедерального дорожного агентства\"",
+    "address": "ул. Добролюбова, д. 111",
+    "fullAddress": "Новосибирск, ул. Добролюбова, д. 111",
+    "phone": "Если что звонить Краснову",
+    "company": "ООО ЧОО Баярд НСК",
+    "chief": "СТ. Поста Краснов Александр Юрьевич\n8-913-942-26-41",
+    "posts": "1",
+    "type": "other"
+  },
+  {
+    "id": 14,
+    "name": "ФГУП \"Российская телевизионная\nи радиовещательная сеть\"",
+    "address": "ул. Петровского, д. 13, 13/1, 13/2 \n13/4, 13/5, 13/7",
+    "fullAddress": "Новосибирск, ул. Петровского, д. 13, 13/1, 13/2 \n13/4, 13/5, 13/7",
+    "phone": "8-961-845-85-23",
+    "company": "ООО ЧОО Баярд НСК",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "1",
+    "type": "other"
+  },
+  {
+    "id": 15,
+    "name": "ФГУП \"Российская телевизионная\nи радиовещательная сеть\"",
+    "address": "Новосибирская обл, с. Баган, \n ул. М. Горького, д. 70",
+    "fullAddress": "Новосибирская обл, с. Баган, \n ул. М. Горького, д. 70",
+    "phone": "8-961-227-19-30",
+    "company": "ООО ЧОО Баярд НСК",
+    "chief": "Рогонов Виталий Николаевич \n8-913-011-65-45",
+    "posts": "1",
+    "type": "other"
+  },
+  {
+    "id": 16,
+    "name": "ФГУП \"Российская телевизионная\nи радиовещательная сеть\"",
+    "address": "Новосибирская обл, г. Карасук, \nМО Троицкий сельский совет",
+    "fullAddress": "Новосибирская обл, г. Карасук, \nМО Троицкий сельский совет",
+    "phone": "8-961-226-90-18",
+    "company": "ООО ЧОО Баярд НСК",
+    "chief": "Рогонов Виталий Николаевич \n8-913-011-65-45",
+    "posts": "1",
+    "type": "other"
+  },
+  {
+    "id": 17,
+    "name": "ФГУП \"Российская телевизионная\nи радиовещательная сеть\"",
+    "address": "Новосибирская обл, Тогучинский район\n МО Гутовского сельсовета",
+    "fullAddress": "Новосибирская обл, Тогучинский район\n МО Гутовского сельсовета",
+    "phone": "8-968-173-70-92",
+    "company": "ООО ЧОО Баярд НСК",
+    "chief": "Сазонов Сергей Михайлович\n8-913-922-10-40",
+    "posts": "1",
+    "type": "other"
+  },
+  {
+    "id": 18,
+    "name": "ФГУП \"Российская телевизионная\nи радиовещательная сеть\"",
+    "address": "Новосибирская область,\nДоволенский район,\n с. Довольное, ул. Телецентр,5",
+    "fullAddress": "Новосибирская область,\nДоволенский район,\n с. Довольное, ул. Телецентр,5",
+    "phone": "8-966-500-64-18",
+    "company": "ООО ЧОО Баярд НСК",
+    "chief": "Зыков Алексей Николаевич \n8-913-385-81-40",
+    "posts": "1",
+    "type": "other"
+  },
+  {
+    "id": 19,
+    "name": "ФГУП \"Российская телевизионная\nи радиовещательная сеть\"",
+    "address": "Новосибирская область,\n г. Татарск, \n ул. Раздольная,13",
+    "fullAddress": "Новосибирская область,\n г. Татарск, \n ул. Раздольная,13",
+    "phone": "8-960-786-14-38",
+    "company": "ООО ЧОО Баярд НСК",
+    "chief": "Молодых Олег Николаевич\n8-913-208-88-38",
+    "posts": "1",
+    "type": "other"
+  },
+  {
+    "id": 20,
+    "name": "ООО \"АУКЦИОН\" \n(Строительная площадка\"",
+    "address": "кадастровый номер \n 54:35:052160:18",
+    "fullAddress": "Новосибирск, кадастровый номер \n 54:35:052160:18",
+    "phone": "8-968-173-71-25",
+    "company": "ООО \"ПАРНАС 54\"",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "1",
+    "type": "construction"
+  },
+  {
+    "id": 21,
+    "name": "ИП Озманян Маме Зорбаевич \n (Торговый центр)",
+    "address": "ул. Громова, д. 25",
+    "fullAddress": "Новосибирск, ул. Громова, д. 25",
+    "phone": "8-968-173-71-31",
+    "company": "ООО \"ПАРНАС 54\"",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "1",
+    "type": "retail"
+  },
+  {
+    "id": 22,
+    "name": "ООО \"Европейский\"\n(торговый центр)",
+    "address": "ул. Земнухова, д. 15",
+    "fullAddress": "Новосибирск, ул. Земнухова, д. 15",
+    "phone": "8-952-904-80-18",
+    "company": "ООО \"ПАРНАС 54\"",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "1",
+    "type": "retail"
+  },
+  {
+    "id": 23,
+    "name": "ООО УК \"Аркада\"\n(МНОГОКВАРТИРНЫЙ ДОМ)",
+    "address": "ул. Добролюбова, д, 4",
+    "fullAddress": "Новосибирск, ул. Добролюбова, д, 4",
+    "phone": "8-923-157-16-55",
+    "company": "ООО \"ПАРНАС 54\"",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "1 суточный, 1 дневной",
+    "type": "residential"
+  },
+  {
+    "id": 24,
+    "name": "АО \"Промышленно-\nжелезнодорожный \nтранспорт \"ЛУЧ\"\n(Складская база)",
+    "address": "ул. Бетонная, 6/1",
+    "fullAddress": "Новосибирск, ул. Бетонная, 6/1",
+    "phone": "8-906-195-03-34",
+    "company": "ООО \"ПАРНАС 54\"",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "2",
+    "type": "warehouse"
+  },
+  {
+    "id": 25,
+    "name": "УК \"СОЮЗ\"\n(МНОГОКВАРТИРНЫЙ ДОМ\"",
+    "address": "ул. М.Горького, д. 10",
+    "fullAddress": "Новосибирск, ул. М.Горького, д. 10",
+    "phone": "8-960-786-43-18",
+    "company": "ООО \"ПАРНАС 54\"",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "1",
+    "type": "residential"
+  },
+  {
+    "id": 26,
+    "name": "УК \"СОЮЗ\"\n(МНОГОКВАРТИРНЫЙ ДОМ\"",
+    "address": "ул. Дуси Ковальчук, д. 242",
+    "fullAddress": "Новосибирск, ул. Дуси Ковальчук, д. 242",
+    "phone": "8-961-226-81-33",
+    "company": "ООО \"ПАРНАС 54\"",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "1",
+    "type": "residential"
+  },
+  {
+    "id": 27,
+    "name": "УК \"СОЮЗ\"\n(МНОГОКВАРТИРНЫЙ ДОМ\"",
+    "address": "ул. Кошурникова, д. 23",
+    "fullAddress": "Новосибирск, ул. Кошурникова, д. 23",
+    "phone": "Ходосов звонит \nсо своего телефона\n8-951-377-56-66",
+    "company": "ООО \"ПАРНАС 54\"",
+    "chief": "Ст. Поста Ходосов \nНачальник охраны \nЗадорожный Вячеслав Геннадьевич",
+    "posts": "1",
+    "type": "residential"
+  },
+  {
+    "id": 28,
+    "name": "УК \"СОЮЗ\"\n(МНОГОКВАРТИРНЫЙ ДОМ\"",
+    "address": "ул. Кошурникова, д. 23/1",
+    "fullAddress": "Новосибирск, ул. Кошурникова, д. 23/1",
+    "phone": "Ходосов звонит \nсо своего телефона\n8-951-377-56-66",
+    "company": "ООО \"ПАРНАС 54\"",
+    "chief": "Ст. Поста Ходосов \nНачальник охраны \nЗадорожный Вячеслав Геннадьевич",
+    "posts": "1",
+    "type": "residential"
+  },
+  {
+    "id": 29,
+    "name": "УК \"СОЮЗ\"\n(МНОГОКВАРТИРНЫЙ ДОМ\"",
+    "address": "ул. Кошурникова, д. 23/2",
+    "fullAddress": "Новосибирск, ул. Кошурникова, д. 23/2",
+    "phone": "Ходосов звонит \nсо своего телефона\n8-951-377-56-66",
+    "company": "ООО \"ПАРНАС 54\"",
+    "chief": "Ст. Поста Ходосов \nНачальник охраны \nЗадорожный Вячеслав Геннадьевич",
+    "posts": "1",
+    "type": "residential"
+  },
+  {
+    "id": 30,
+    "name": "Товарищество собственников \nжилья \"Т-149\"\n(МНОГОКВАРТИРНЫЙ ДОМ)",
+    "address": "ул. Толстого, д. 149",
+    "fullAddress": "Новосибирск, ул. Толстого, д. 149",
+    "phone": "8-960-782-56-30",
+    "company": "ООО \"ПАРНАС 54\"",
+    "chief": "Ст поста Карпенко Татьяна Васильевна",
+    "posts": "1",
+    "type": "residential"
+  },
+  {
+    "id": 31,
+    "name": "ООО \"БРИЗ\"",
+    "address": "г. Москва, ул. Монтажная, д. 3",
+    "fullAddress": "Новосибирск, г. Москва, ул. Монтажная, д. 3",
+    "phone": "8-925-791-34-33",
+    "company": "ООО \"ПАРНАС 54\"",
+    "chief": "Малярчук Иван Сергеевич\n8-926-810-99-89",
+    "posts": "1",
+    "type": "other"
+  },
+  {
+    "id": 32,
+    "name": "Товарищество собственников \nжилья \"Советская 19\"\n(МНОГОКВАРТИРНЫЙ ДОМ)",
+    "address": "ул. Советская, д. 19",
+    "fullAddress": "Новосибирск, ул. Советская, д. 19",
+    "phone": "8-913-765-92-59",
+    "company": "ООО \"ПАРНАС 54\"",
+    "chief": "Рогонов Виталий Николаевич \n8-913-011-65-45",
+    "posts": "1",
+    "type": "residential"
+  },
+  {
+    "id": 33,
+    "name": "ООО \"ТАНДЕМ\" \n(Строительная площадка\"",
+    "address": "ул. Электровозная, д. 3 к2",
+    "fullAddress": "Новосибирск, ул. Электровозная, д. 3 к2",
+    "phone": "8-913-706-52-67",
+    "company": "ИП Егоров Алексей\n Николаевич",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "1",
+    "type": "construction"
+  },
+  {
+    "id": 34,
+    "name": "УК \"ВАШ СЕРВИС\"\n(МНОГОКВАРТИРНЫЙ ДОМ)",
+    "address": "ул. Кавалерийская, д. 23",
+    "fullAddress": "Новосибирск, ул. Кавалерийская, д. 23",
+    "phone": "8-903-939-55-15",
+    "company": "ООО ЧОО \"Региональные \nсистемы безопасности\"",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "1",
+    "type": "residential"
+  },
+  {
+    "id": 35,
+    "name": "ИП Субочев Владислав Владимирович\n(ОФИСНОЕ ПОМЕЩЕНИЕ)",
+    "address": "ул. Фабричная, д. 39",
+    "fullAddress": "Новосибирск, ул. Фабричная, д. 39",
+    "phone": "8-968-173-71-01",
+    "company": "ООО ЧОО \"Региональные \nсистемы безопасности\"",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "1",
+    "type": "business"
+  },
+  {
+    "id": 36,
+    "name": "ИП Озманян Зорба Усоевич\n(АВТОЦЕНТР)",
+    "address": "ул. Жуковского, д. 96/2",
+    "fullAddress": "Новосибирск, ул. Жуковского, д. 96/2",
+    "phone": "8-960-786-86-90",
+    "company": "ООО ЧОО \"Региональные \nсистемы безопасности\"",
+    "chief": "Рогонов Виталий Николаевич \n8-913-011-65-45",
+    "posts": "1",
+    "type": "other"
+  },
+  {
+    "id": 37,
+    "name": "ИП Кошкин Дмитрий Анатольевич\n(Скадская база)",
+    "address": "Ул. Крамского, д. 35",
+    "fullAddress": "Новосибирск, Ул. Крамского, д. 35",
+    "phone": "8-968-173-71-05",
+    "company": "ООО ЧОО \"Региональные \nсистемы безопасности\"",
+    "chief": "Пустовалов Максим Борисович\n8-913-892-55-15",
+    "posts": "1",
+    "type": "other"
+  },
+  {
+    "id": 38,
+    "name": "ООО \"ФАНТАЗИЯ\"\n(Складская база)",
+    "address": "ул. Панфиловцев, д. 58/1",
+    "fullAddress": "Новосибирск, ул. Панфиловцев, д. 58/1",
+    "phone": "8-968-173-71-02",
+    "company": "ООО ЧОО \"Региональные \nсистемы безопасности\"",
+    "chief": "Пустовалов Максим Борисович\n8-913-892-55-15",
+    "posts": "1",
+    "type": "warehouse"
+  },
+  {
+    "id": 39,
+    "name": "ООО \"Служба заказчика ЖКХ\nЛенинского района\"\n(ПАРКОВКА)",
+    "address": "м-н Горский, д. 68",
+    "fullAddress": "Новосибирск, м-н Горский, д. 68",
+    "phone": "8-960-786-37-10",
+    "company": "ООО ЧОО \"Региональные \nсистемы безопасности\"",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "1",
+    "type": "parking"
+  },
+  {
+    "id": 40,
+    "name": "УК КЖЭК Горский \n(ПАРКОВКА)",
+    "address": "М-н Горский, д. 67/1",
+    "fullAddress": "Новосибирск, М-н Горский, д. 67/1",
+    "phone": "8-983-017-87-39",
+    "company": "ООО ЧОП \"Безопасность \nВостокбурвода\"",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "1",
+    "type": "parking"
+  },
+  {
+    "id": 41,
+    "name": "УК КЖЭК Горский \n(ПАРКОВКА)",
+    "address": "М-н Горский, д. 84/1",
+    "fullAddress": "Новосибирск, М-н Горский, д. 84/1",
+    "phone": "8-983-017-87-38",
+    "company": "ООО ЧОП \"Безопасность \nВостокбурвода\"",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "3",
+    "type": "parking"
+  },
+  {
+    "id": 42,
+    "name": "ООО \"ВОСТОКБУРВОД\"",
+    "address": "ул. Автогенная, д. 126",
+    "fullAddress": "Новосибирск, ул. Автогенная, д. 126",
+    "phone": "номер??",
+    "company": "ООО ЧОП \"Безопасность \nВостокбурвода\"",
+    "chief": "Калачев Вадим Валерьевич номер???",
+    "posts": "4",
+    "type": "other"
+  },
+  {
+    "id": 43,
+    "name": "УК \"ВАШ СЕРВИС\"\n(МНОГОКВАРТИРНЫЙ ДОМ)",
+    "address": "ул. Танковая, д. 36",
+    "fullAddress": "Новосибирск, ул. Танковая, д. 36",
+    "phone": "8-983-009-15-11",
+    "company": "ООО ЧОП \"Безопасность \nВостокбурвода\"",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "1",
+    "type": "residential"
+  },
+  {
+    "id": 44,
+    "name": "УК \"ВАШ СЕРВИС\"\n(МНОГОКВАРТИРНЫЙ ДОМ)",
+    "address": "ул. Кавалерийская, д. 25",
+    "fullAddress": "Новосибирск, ул. Кавалерийская, д. 25",
+    "phone": "8-913-380-02-04",
+    "company": "ООО ЧОП \"Безопасность \nВостокбурвода\"",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "1",
+    "type": "residential"
+  },
+  {
+    "id": 45,
+    "name": "ТЦ",
+    "address": "ул. Кропоткина, д. 130/6",
+    "fullAddress": "Новосибирск, ул. Кропоткина, д. 130/6",
+    "phone": "8-913-398-20-66",
+    "company": "ООО ЧОО \"Региональные \nсистемы безопасности\"",
+    "chief": "Задорожный Вячеслав Геннадьевич\n8-965-820-32-29\n8-913-398-20-66",
+    "posts": "1",
+    "type": "retail"
+  }
+];
+let selectedIds = new Set();
+
+function login() {
+  const value = document.getElementById("password").value.trim();
+  if (value === PASSWORD) {
+    localStorage.setItem("bayard_auth", "1");
+    document.getElementById("login").style.display = "none";
+    document.getElementById("app").style.display = "block";
+    renderObjects();
+  } else {
+    document.getElementById("error").style.display = "block";
+  }
+}
+
+document.getElementById("password").addEventListener("keydown", e => {
+  if (e.key === "Enter") login();
+});
+
+window.addEventListener("load", () => {
+  if (localStorage.getItem("bayard_auth") === "1") {
+    document.getElementById("login").style.display = "none";
+    document.getElementById("app").style.display = "block";
+    renderObjects();
+  }
+});
+
+function togglePanel() {
+  document.getElementById("panel").classList.toggle("open");
+}
+
+function normalize(text) {
+  return String(text || "").toLowerCase().replace(/ё/g, "е");
+}
+
+function getFilteredObjects() {
+  const q = normalize(document.getElementById("search").value);
+  const f = document.getElementById("filter").value;
+  return objects.filter(o => {
+    const haystack = normalize([o.name, o.address, o.phone, o.company, o.chief].join(" "));
+    return (f === "all" || o.type === f) && haystack.includes(q);
+  });
+}
+
+function renderObjects() {
+  const list = document.getElementById("objectsList");
+  const filtered = getFilteredObjects();
+  document.getElementById("countBadge").textContent = filtered.length + " из " + objects.length;
+
+  if (!filtered.length) {
+    list.innerHTML = '<div class="object">Объекты не найдены</div>';
+    return;
+  }
+
+  list.innerHTML = filtered.map(o => `
+    <div class="object">
+      <div class="object-top">
+        <input type="checkbox" ${selectedIds.has(o.id) ? "checked" : ""} onchange="toggleSelect(${o.id}, this.checked)">
+        <div class="object-info">
+          <strong>${escapeHtml(o.id + ". " + compactText(o.name))}</strong>
+          <div class="addr">${escapeHtml(compactText(o.address))}</div>
+          <div class="meta">☎ ${escapeHtml(compactText(o.phone || "—"))} · Постов: ${escapeHtml(compactText(o.posts || "—"))}<br>Начальник: ${escapeHtml(compactText(o.chief || "—"))}</div>
+        </div>
+      </div>
+      <div class="object-actions">
+        <button onclick="showOnMap(${o.id})">Показать</button>
+        <button class="gold" onclick="buildRouteTo(${o.id})">Маршрут</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+function escapeHtml(s) {
+  return String(s || "").replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));
+}
+
+function compactText(s) {
+  return String(s || "").replace(/\s+/g, " ").trim();
+}
+
+function toggleSelect(id, checked) {
+  if (checked) selectedIds.add(id);
+  else selectedIds.delete(id);
+}
+
+function showOnMap(id) {
+  const o = objects.find(x => x.id === id);
+  if (!o) return;
+  const query = encodeURIComponent(o.fullAddress);
+  document.getElementById("mapFrame").src = "https://yandex.ru/map-widget/v1/?text=" + query + "&z=16";
+  if (window.innerWidth <= 760) document.getElementById("panel").classList.remove("open");
+}
+
+function buildRouteTo(id) {
+  const o = objects.find(x => x.id === id);
+  if (!o) return;
+  const route = "https://yandex.ru/maps/?rtext=~" + encodeURIComponent(o.fullAddress) + "&rtt=auto";
+  window.open(route, "_blank");
+}
+
+function buildSelectedRoute() {
+  const selected = objects.filter(o => selectedIds.has(o.id));
+  if (!selected.length) {
+    alert("Выберите хотя бы один объект галочкой.");
+    return;
+  }
+  const rtext = selected.map(o => encodeURIComponent(o.fullAddress)).join("~");
+  window.open("https://yandex.ru/maps/?rtext=" + rtext + "&rtt=auto", "_blank");
+}
+
+function openConstructorMap() {
+  document.getElementById("mapFrame").src = constructorWidgetUrl;
+  window.open(constructorMapUrl, "_blank");
+}
+
+function resetFilters() {
+  document.getElementById("search").value = "";
+  document.getElementById("filter").value = "all";
+  document.getElementById("mapFrame").src = constructorWidgetUrl;
+  renderObjects();
+}
+
+function clearSelected() {
+  selectedIds.clear();
+  renderObjects();
+}
+</script>
+</body>
+</html>
